@@ -1,0 +1,9 @@
+CYD Reference Architecture
+Copyright 2026 foxms1010
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The architecture was first developed in Foxy Flight Wall
+(https://github.com/foxms1010/foxy-flight-wall). This template contains none of the code that
+project adapted from TheFlightWall. A project that adds code adapted from another
+Apache-2.0 project must credit it in its own NOTICE file.

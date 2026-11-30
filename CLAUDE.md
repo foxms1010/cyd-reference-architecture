@@ -1,0 +1,107 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repo. What the project is: [README.md](README.md). How the code
+is organized and why: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Toolchain setup:
+[docs/DEV_SETUP.md](docs/DEV_SETUP.md).
+
+---
+
+## Owner sections — written by the project owner
+
+<!-- Claude: read and follow these sections. Never edit them; suggest changes in chat instead. -->
+
+### Goals and current focus
+
+<!-- What you're working toward right now, and what's out of scope. Replace this when you
+     start a new project from the template. -->
+This repository is a **reference architecture**: a working starting point for ESP32 "Cheap
+Yellow Display" projects. Keep it project-neutral. Project-specific features belong in the
+projects created from it, not here.
+
+### How I want Claude to work
+
+<!-- Your preferences: how much to explain, when to act vs. instruct, review style, etc. -->
+
+- Clean architecture separating app logic from hardware layers
+- Every call to hardware MUST go through some kind of abstraction layer
+- Comments on every function that include the typical contents of docstrings
+- Comments inline on lines of code that would benefit from explanation
+- Test-driven development - write failing tests first. Then write code to fix them.
+- Guide me by default; write complete files when I ask for it.
+
+---
+
+## AI-maintained sections — kept current by Claude
+
+<!-- Claude: update these whenever layout, commands, rules or hardware facts change. -->
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `src/app/` | App logic and UI shared by every target; `hal.h` declares the hardware interface |
+| `src/app/strings.h` | All user-visible text |
+| `src/app/ui.*` | Example screen (title + "Tap me" button); replace with your own |
+| `src/platform/sim/` | Desktop simulator: `main()`, HAL via SDL and `std::chrono` |
+| `src/platform/fake/` | HAL for tests: hand-driven clock, in-memory display, settable pointer; test controls in `hal_fake.h` |
+| `src/platform/cyd/` | Device firmware: `setup()`/`loop()`, HAL via LovyanGFX and Arduino |
+| `src/platform/<name>/platform_config.h` | That platform's hardware constants (display size, pins) |
+| `test/test_<module>/` | One Unity test suite per `src/app/` module, each with its own `main()`; `test_hal_fake` checks the fake keeps the `hal.h` contract |
+| `docs/` | Developer docs |
+
+### Commands
+
+| Task | Command |
+|---|---|
+| Build and run the simulator | `pio run -e native -t exec` |
+| Run all tests | `pio test -e test` |
+| Run one test suite | `pio test -e test -f test_ui` |
+| Build, upload to the CYD | `pio run -e cyd -t upload` |
+| Serial monitor (exit: Ctrl+C) | `pio device monitor -e cyd` |
+| List serial ports | `pio device list` |
+| Show resolved build config | `pio project config` |
+
+### Architecture rules
+
+- `src/app/` includes only `lvgl.h`, `hal.h`, other `src/app/` headers, header-only portable
+  libraries (such as ArduinoJson) and standard C++. Never SDL, Arduino or LovyanGFX headers.
+  Tests run headless, so nothing in `src/app/` may need SDL.
+- `hal.h` is a set of free functions. Each build links exactly one implementation,
+  chosen by `build_src_filter`: `native` uses sim, `test` uses fake, `cyd` uses cyd.
+- Platform entry points only call `app_setup()` and `app_loop()`.
+- Network and storage services become interfaces in `src/app/` with one implementation per
+  platform. The simulator and the tests use saved JSON fixtures instead of live APIs.
+- No hard-coded literals. Text goes in `src/app/strings.h`, and hardware constants go in
+  `platform_config.h`. App code reads the display size from LVGL at runtime, and tests
+  compare against those constants. Constants are `constexpr`, live in a namespace, and are
+  named `kPascalCase`.
+- UI builders return a struct of widget handles (e.g. `UiHandles ui_create()`) instead of
+  keeping widget pointers in globals. Calling a builder again resets its state.
+- Avoid heap churn on the device: prefer fixed-size `char` arrays and caller-provided arrays
+  over `std::string`/`std::vector` for data that is rebuilt often.
+- In `platformio.ini`, shared settings live in `[base]`. Each env uses `extends = base` and
+  starts every list setting with `${base.<key>}`. Editing `platformio.ini` forces a full
+  rebuild, so batch changes to it.
+
+### Repository rules
+
+- The default branch is `main`. Never create or use `master`.
+- Never commit credentials or personal locations. Wi-Fi, API keys and the user's location live
+  in `secrets.h` (gitignored); commit a `secrets.example.h` with placeholder values.
+- New source files start with:
+  `// Copyright 2026 foxms1010` and `// SPDX-License-Identifier: Apache-2.0`. Headers then
+  use `#pragma once`. Code adapted from another Apache-2.0 project also gets a line saying so
+  (the license requires it) and an entry in `NOTICE`.
+- Pin dependency versions exactly in `lib_deps` (e.g. `lvgl/lvgl@9.2.2`).
+- Don't install tools, SDKs, drivers or extensions. Add the steps to `docs/DEV_SETUP.md` and
+  tell the user.
+
+### Hardware: ESP32-2432S028R ("Cheap Yellow Display")
+
+- ESP32-WROOM-32, 4 MB flash, **no PSRAM** (about 150–200 KB of heap free once Wi-Fi is running). Use partial
+  LVGL draw buffers, one HTTPS request at a time, and filtered ArduinoJson parsing.
+- Display: ILI9341, 320×240, SPI on MOSI 13, MISO 12, SCK 14, CS 15, DC 2, backlight 21.
+  Some batches use an ST7789 instead (needs color inversion).
+- Touch: XPT2046 resistive on its own SPI bus: CLK 25, MOSI 32, MISO 39, CS 33, IRQ 36.
+- Extras: RGB LED on 4/16/17, light sensor on 34, speaker on 26, microSD slot. USB serial is a CH340.
+- Known-good versions: `espressif32@7.1.3`, `lovyan03/LovyanGFX@1.3.0`, `lvgl/lvgl@9.2.2`.
